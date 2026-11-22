@@ -88,7 +88,7 @@ export const NowPage = memo(() => {
               <ul className="space-y-3 sm:space-y-4">
                 <li className="flex gap-2.5 sm:gap-3 text-sm sm:text-[17px] opacity-80 text-[var(--on-surface)] leading-relaxed group/tip">
                   <ListIcon size={16} fill className="text-[var(--secondary)] mt-1 shrink-0 group-hover/tip:translate-x-1 transition-transform duration-200" />
-                  Helping the community and becoming more open to PR's and contributions
+                  Helping the community and becoming more open to PRs and contributions
                 </li>
                 <li className="flex gap-2.5 sm:gap-3 text-sm sm:text-[17px] opacity-80 text-[var(--on-surface)] leading-relaxed group/tip">
                   <ListIcon size={16} fill className="text-[var(--secondary)] mt-1 shrink-0 group-hover/tip:translate-x-1 transition-transform duration-200" />

@@ -310,6 +310,15 @@ export const BLOG_POSTS = [
 
 export const MUSIC_RELEASES = [
   {
+    "id": "666WAYS2DIE",
+    "title": "666 WAYS 2 DIE",
+    "type": "Single",
+    "description": "witch house, more coming soon. 11/19/26 👀 - https://rxvirex.bandcamp.com/",
+    "genre": "Witch house",
+    "releaseDate": "2026",
+    "ogImage": "https://stabbed.wtf/albums/666WAYS2DIE.png"
+  },
+  {
     "id": "RËFLËKT",
     "title": "RËFLËKT",
     "type": "Single",
