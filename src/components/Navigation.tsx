@@ -1,10 +1,81 @@
-import React, { useState, memo } from "react";
+import React, { useState, memo, useId } from "react";
 import { motion } from "motion/react";
 import { cn } from "../constants";
 import { haptic } from "../haptics";
 import { ChevronRight } from "./MaterialIcon";
 import { ExpressiveTooltip } from "./ExpressiveTooltip";
 import { Ripple } from "./Ripple";
+
+type NavIconShapeName = "cookie-6" | "oval" | "square" | "cookie-7" | "sunny" | "flower" | "puffy-diamond";
+
+function scallopPath(lobes: number, innerRadius: number): string {
+  const points = Array.from({ length: lobes * 2 }, (_, index) => {
+    const angle = (index * Math.PI) / lobes - Math.PI / 2;
+    const radius = index % 2 === 0 ? 0.49 : innerRadius;
+    return { x: 0.5 + radius * Math.cos(angle), y: 0.5 + radius * Math.sin(angle) };
+  });
+
+  return points.map((point, index) => {
+    const previous = points[(index - 1 + points.length) % points.length];
+    const next = points[(index + 1) % points.length];
+    const midpointPrevious = { x: (previous.x + point.x) / 2, y: (previous.y + point.y) / 2 };
+    const midpointNext = { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 };
+    const command = index === 0 ? `M ${midpointPrevious.x} ${midpointPrevious.y} ` : "";
+    return `${command}Q ${point.x} ${point.y} ${midpointNext.x} ${midpointNext.y}`;
+  }).join(" ") + " Z";
+}
+
+const NAV_ICON_SHAPES: Record<NavIconShapeName, string> = {
+  "cookie-6": scallopPath(6, 0.415),
+  oval: "M 0.5 0.04 C 0.76 0.04 0.96 0.24 0.96 0.5 C 0.96 0.76 0.76 0.96 0.5 0.96 C 0.24 0.96 0.04 0.76 0.04 0.5 C 0.04 0.24 0.24 0.04 0.5 0.04 Z",
+  square: "M 0.3 0.04 H 0.7 Q 0.96 0.04 0.96 0.3 V 0.7 Q 0.96 0.96 0.7 0.96 H 0.3 Q 0.04 0.96 0.04 0.7 V 0.3 Q 0.04 0.04 0.3 0.04 Z",
+  "cookie-7": scallopPath(7, 0.405),
+  sunny: scallopPath(8, 0.385),
+  flower: scallopPath(6, 0.255),
+  "puffy-diamond": "M 0.5 0.04 C 0.66 0.04 0.66 0.26 0.76 0.26 C 0.94 0.26 0.96 0.38 0.96 0.5 C 0.96 0.64 0.74 0.64 0.74 0.76 C 0.74 0.94 0.62 0.96 0.5 0.96 C 0.36 0.96 0.36 0.74 0.24 0.74 C 0.06 0.74 0.04 0.62 0.04 0.5 C 0.04 0.36 0.26 0.36 0.26 0.24 C 0.26 0.06 0.38 0.04 0.5 0.04 Z",
+};
+
+function NavIconShape({
+  shape,
+  isSelected,
+  isHovered,
+  isMini,
+  children,
+}: {
+  shape: NavIconShapeName;
+  isSelected: boolean;
+  isHovered: boolean;
+  isMini: boolean;
+  children: React.ReactNode;
+}) {
+  const clipId = useId();
+
+  return (
+    <div
+      className="relative flex shrink-0 items-center justify-center overflow-hidden transition-colors duration-200"
+      style={{
+        width: isMini ? 36 : 44,
+        height: isMini ? 36 : 44,
+        clipPath: `url(#${clipId})`,
+        backgroundColor: isSelected
+          ? isMini ? "var(--primary-container)" : "var(--primary)"
+          : `color-mix(in oklch, var(--surface-variant) ${isHovered ? "56%" : "72%"}, var(--on-surface) ${isHovered ? "44%" : "28%"})`,
+        color: isSelected
+          ? isMini ? "var(--on-primary-container)" : "var(--on-primary)"
+          : "var(--primary)",
+      }}
+    >
+      <svg className="absolute h-0 w-0" aria-hidden="true">
+        <defs>
+          <clipPath id={clipId} clipPathUnits="objectBoundingBox">
+            <path d={NAV_ICON_SHAPES[shape]} />
+          </clipPath>
+        </defs>
+      </svg>
+      {children}
+    </div>
+  );
+}
 
 export const SideItem = memo(
   ({
@@ -20,6 +91,7 @@ export const SideItem = memo(
     layoutId,
     highHz,
     isFlipped,
+    iconShape = "cookie-6",
   }: any) => {
     const [isHovered, setIsHovered] = useState(false);
 
@@ -67,43 +139,12 @@ export const SideItem = memo(
           )}
           data-ripple-skip
         >
-          {/* icon container */}
-          <div className="relative z-10 shrink-0 flex items-center justify-center h-8 w-14 overflow-hidden rounded-full border-0 shadow-none outline-none ring-0">
-            {/* m3 active indicator pill (mini version) */}
-            {isSelected && (
-              <motion.div
-                layoutId="sidebar-active-indicator"
-                transition={squishySpring}
-                className="absolute inset-0 bg-[var(--primary-container)] rounded-full z-0 sidebar-pill border-0 shadow-none outline-none ring-0"
-              />
-            )}
-
-            {/* mini hover pill */}
-            {isHovered && !isSelected && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 0.8, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                transition={{ duration: 0.15 }}
-                className="absolute inset-0 bg-[var(--primary-container)]/55 rounded-full z-0 border-0 shadow-none outline-none ring-0"
-              />
-            )}
-
+          <NavIconShape shape={iconShape} isSelected={isSelected} isHovered={isHovered} isMini>
             <Ripple enableHaptics={false} className="z-[1]" />
-
-            <div
-              className={cn(
-                "relative z-10 flex items-center justify-center transition-colors duration-200",
-                isSelected
-                  ? "text-[var(--on-primary-container)]"
-                  : isHovered
-                    ? "text-[var(--primary)]"
-                    : "text-[var(--on-surface-variant)]"
-              )}
-            >
+            <div className="relative z-10 flex items-center justify-center">
               <Icon size={24} weight={isSelected ? 400 : 350} fill={isSelected} />
             </div>
-          </div>
+          </NavIconShape>
 
           <span className="text-[11px] font-expressive font-black uppercase tracking-widest mt-1 opacity-60 group-hover:opacity-100 transition-opacity relative z-10 italic">
             {text}
@@ -142,18 +183,11 @@ export const SideItem = memo(
       >
         <Ripple enableHaptics={false} />
         {/* left icon container */}
-        <div
-          className={cn(
-            "relative z-10 shrink-0 flex items-center justify-center w-11 h-11 rounded-full transition-colors duration-200 border-0 shadow-none outline-none ring-0",
-            isSelected
-              ? "bg-[var(--primary)] text-[var(--on-primary)] shadow-sm"
-              : "bg-[var(--surface)] text-[var(--primary)]"
-          )}
-        >
+        <NavIconShape shape={iconShape} isSelected={isSelected} isHovered={isHovered} isMini={false}>
           <div className="flex items-center justify-center">
             <Icon size={24} weight={isSelected ? 400 : 350} fill={isSelected} />
           </div>
-        </div>
+        </NavIconShape>
 
         {/* centered text */}
         <span

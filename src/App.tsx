@@ -500,12 +500,12 @@ export default function App() {
               <div className="flex-1 flex flex-col min-h-0 relative group/nav" onMouseMove={(e) => { const rect = e.currentTarget.getBoundingClientRect(); const y = e.clientY - rect.top; setNavHoverSide(y < rect.height / 2 ? "top" : "bottom"); }} onMouseLeave={() => setNavHoverSide(null)}>
                 <nav id="sidebar-nav" className={cn("flex-1 flex flex-col overflow-y-auto min-h-0 py-2 scrollbar-hide", canScrollUp && canScrollDown ? "mask-both" : (canScrollUp ? "mask-top" : (canScrollDown ? "mask-bottom" : "")), "gap-1", settings.sidebarCollapsed ? "items-center px-2" : "items-stretch px-2")} data-rail-state={settings.sidebarCollapsed ? "default" : "open"}>
                   <M3ScrollBar className="ml-3" scrollEl={navRef} colorful thinOnly />
-                  <SideItem highHz={settings.highHz} isFirst glyph={M3Home} text="Home" isSelected={page === "home"} onSelect={() => goto("home")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
-                  <SideItem highHz={settings.highHz} glyph={M3Info} text="Info" isSelected={page === "info"} onSelect={() => goto("info")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
-                  <SideItem highHz={settings.highHz} glyph={M3Blog} text="Blog" isSelected={page === "blog"} onSelect={() => goto("blog")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
-                  <SideItem highHz={settings.highHz} glyph={M3Music} text="Music" isSelected={page === "music"} onSelect={() => goto("music")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
-                  <SideItem highHz={settings.highHz} glyph={M3Lens} text="Lens" isSelected={page === "lens"} onSelect={() => goto("lens")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
-                  <SideItem highHz={settings.highHz} glyph={M3Now} text="Now" isSelected={page === "now"} onSelect={() => goto("now")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} isLast />
+                  <SideItem highHz={settings.highHz} iconShape="cookie-6" isFirst glyph={M3Home} text="Home" isSelected={page === "home"} onSelect={() => goto("home")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
+                  <SideItem highHz={settings.highHz} iconShape="oval" glyph={M3Info} text="Info" isSelected={page === "info"} onSelect={() => goto("info")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
+                  <SideItem highHz={settings.highHz} iconShape="square" glyph={M3Blog} text="Blog" isSelected={page === "blog"} onSelect={() => goto("blog")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
+                  <SideItem highHz={settings.highHz} iconShape="cookie-7" glyph={M3Music} text="Music" isSelected={page === "music"} onSelect={() => goto("music")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
+                  <SideItem highHz={settings.highHz} iconShape="sunny" glyph={M3Lens} text="Lens" isSelected={page === "lens"} onSelect={() => goto("lens")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} />
+                  <SideItem highHz={settings.highHz} iconShape="flower" glyph={M3Now} text="Now" isSelected={page === "now"} onSelect={() => goto("now")} isMini={settings.sidebarCollapsed} isFloating={settings.floatingSidebar} isShort={is_short} isLast />
                 </nav>
                 <AnimatePresence>
                   {canScrollUp && navHoverSide === "top" && (
@@ -529,7 +529,7 @@ export default function App() {
                 
                 <div className={cn("flex flex-col", settings.sidebarCollapsed ? (is_short ? "w-full items-center gap-2" : "w-full items-center gap-3") : "gap-2.5")}>
                   
-                  <SideItem highHz={settings.highHz} glyph={M3Settings} text="Settings" onSelect={() => setSettingsOpen(true)} isMini={settings.sidebarCollapsed} isShort={is_short} isFirst isLast isFloating={settings.floatingSidebar} layoutId="settings-expansion" />
+                  <SideItem highHz={settings.highHz} iconShape="puffy-diamond" glyph={M3Settings} text="Settings" onSelect={() => setSettingsOpen(true)} isMini={settings.sidebarCollapsed} isShort={is_short} isFirst isLast isFloating={settings.floatingSidebar} layoutId="settings-expansion" />
                   <div
                     className={cn(
                       "w-full",
