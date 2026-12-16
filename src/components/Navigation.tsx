@@ -54,8 +54,8 @@ function NavIconShape({
     <div
       className="relative flex shrink-0 items-center justify-center overflow-hidden transition-colors duration-200"
       style={{
-        width: isMini ? 36 : 44,
-        height: isMini ? 36 : 44,
+        width: isMini ? 32 : 44,
+        height: isMini ? 32 : 44,
         clipPath: `url(#${clipId})`,
         backgroundColor: isSelected
           ? isMini ? "var(--primary-container)" : "var(--primary)"
@@ -142,7 +142,7 @@ export const SideItem = memo(
           <NavIconShape shape={iconShape} isSelected={isSelected} isHovered={isHovered} isMini>
             <Ripple enableHaptics={false} className="z-[1]" />
             <div className="relative z-10 flex items-center justify-center">
-              <Icon size={24} weight={isSelected ? 400 : 350} fill={isSelected} />
+              <Icon size={22} weight={isSelected ? 400 : 350} fill={isSelected} />
             </div>
           </NavIconShape>
 
