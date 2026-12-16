@@ -59,7 +59,7 @@ function NavIconShape({
         clipPath: `url(#${clipId})`,
         backgroundColor: isSelected
           ? isMini ? "var(--primary-container)" : "var(--primary)"
-          : `color-mix(in oklch, var(--surface-variant) ${isHovered ? "56%" : "72%"}, var(--on-surface) ${isHovered ? "44%" : "28%"})`,
+          : `color-mix(in oklch, var(--surface-variant) ${isHovered ? "80%" : "88%"}, var(--primary) ${isHovered ? "20%" : "12%"})`,
         color: isSelected
           ? isMini ? "var(--on-primary-container)" : "var(--on-primary)"
           : "var(--primary)",
