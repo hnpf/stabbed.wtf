@@ -32,7 +32,7 @@ import { MusicListeningRoom } from "./components/MusicListeningRoom";
 
 // lighter components: kept eager (small, used immediately)
 import { SideItem } from "./components/Navigation";
-import { PfpImage } from "./components/PfpImage";
+import { CookieAvatar } from "./components/CookieAvatar";
 import { MobileFloatingNav } from "./components/MobileFloatingNav";
 import { TextSearchBar } from "./components/TextSearchBar";
 import { DebugConfirmDialog } from "./components/DebugConfirmDialog";
@@ -409,7 +409,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1, x: "-50%" }}
             exit={{ opacity: 0, y: 20, scale: 0.9, x: "-50%" }}
             transition={{ type: "spring", stiffness: 500, damping: 25 }}
-            className="fixed bottom-6 left-1/2 z-[10000] bg-[var(--primary-container)] text-[var(--on-primary-container)] px-6 py-3 rounded-full font-black text-sm tracking-wider shadow-2xl border border-[var(--primary)]/20 flex items-center gap-3 backdrop-blur-md"
+            className="fixed bottom-6 left-1/2 z-[10000] bg-[var(--primary-container)] text-[var(--on-primary-container)] px-6 py-3 rounded-full font-black text-sm tracking-wider shadow-2xl border-[var(--primary)]/20 flex items-center gap-3 backdrop-blur-md"
           >
             <span>{toast}</span>
           </motion.div>
@@ -457,27 +457,15 @@ export default function App() {
             >
               <div className={cn("flex items-center isolate", settings.sidebarCollapsed ? cn("justify-center px-0", is_short ? "mb-4 py-4" : "mb-10 py-10") : show_pfp_container ? cn("bg-[var(--surface-variant)]/20 ring-6 ring-[var(--outline-variant)]/30 rounded-[2.5rem] px-4 mx-2 gap-4", is_short ? "mb-4 py-3" : "mb-10 py-6") : cn("px-4 mx-2 gap-4", is_short ? "mb-4 py-1" : "mb-8 py-2"))}>
                 <motion.div
-                  whileHover={{ scale: 1.1, rotate: -2, y: -2 }}
-                  whileTap={{ scale: 0.92, rotate: 5 }}
-                  animate={{ rotate: do_wiggle ? [0, -10, 10, -10, 10, 0] : 0 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 22, mass: 0.6 }}
-                  onClick={() => goto("info")}
-                  tabIndex={0}
-                  role="button"
-                  aria-label="Go to info"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      goto("info");
-                    }
-                  }}
-                  className={cn("flex items-center justify-center shrink-0 relative group/pfp cursor-pointer isolate", show_pfp_container ? "w-24 h-24 rounded-[40px] shadow-xl" : cn("w-24 h-24 rounded-[40px] shadow-none", !settings.sidebarCollapsed && "-ml-5"), settings.sidebarCollapsed && "w-16 h-16 rounded-[24px]")}
+                  className={cn("flex items-center justify-center shrink-0 relative isolate", show_pfp_container ? "w-24 h-24 drop-shadow-xl" : cn("w-24 h-24", !settings.sidebarCollapsed && "-ml-5"), settings.sidebarCollapsed && "w-16 h-16")}
                 >
-                  <div className="absolute inset-0 rounded-[inherit] overflow-hidden">
-                    <div className={cn("absolute inset-0 z-20 rounded-[inherit] ring-inset overflow-hidden transition-colors duration-250 pointer-events-none", show_pfp_container ? "ring-6 ring-[var(--outline-variant)] group-hover/pfp:ring-[var(--primary)]" : "ring-6 ring-[var(--outline-variant)] group-hover/pfp:ring-[var(--primary)]", settings.sidebarCollapsed && "ring-6")} />
-                    <div className="absolute inset-0 bg-[var(--surface-variant)]/50 -z-10" />
-                    <PfpImage alt="virex" className="w-full h-full object-cover rounded-[inherit] group-hover/pfp:scale-105 backface-hidden transform-3d transition-transform duration-250" />
-                  </div>
+                  <CookieAvatar
+                    alt="virex"
+                    onClick={() => goto("info")}
+                    className="absolute inset-0"
+                    wiggle={do_wiggle}
+                    imageClassName="backface-hidden transform-3d transition-transform duration-250"
+                  />
                 </motion.div>
                 <motion.div
                   initial={false}

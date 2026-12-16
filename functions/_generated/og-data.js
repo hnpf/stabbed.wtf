@@ -374,4 +374,4 @@ export const MUSIC_RELEASES = [
   }
 ];
 
-export const DEFAULT_PFP_URL = "https://stabbed.wtf/photography/pfp/main.jpg";
+export const DEFAULT_PFP_URL = "https://stabbed.wtf/photography/pfp/pfp.png";

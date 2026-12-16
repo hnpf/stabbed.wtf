@@ -48,6 +48,7 @@
     "react-dom": "^19.0.0",
     "react-github-calendar": "^5.0.6",
     "react-markdown": "^10.1.0",
+    "react-material-shapes": "0.0.0-stage",
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "sharp": "^0.34.5",
