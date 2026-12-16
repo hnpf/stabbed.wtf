@@ -310,6 +310,24 @@ export const BLOG_POSTS = [
 
 export const MUSIC_RELEASES = [
   {
+    "id": "OMG",
+    "title": "OMG!!",
+    "type": "Single",
+    "description": "Rage/Experimental - https://rxvirex.bandcamp.com/",
+    "genre": "Rage",
+    "releaseDate": "2026",
+    "ogImage": "https://stabbed.wtf/albums/OMG.png"
+  },
+  {
+    "id": "songabouthysteria",
+    "title": "song about hysteria",
+    "type": "Single",
+    "description": "memphis rap - https://rxvirex.bandcamp.com/",
+    "genre": "Rage",
+    "releaseDate": "2026",
+    "ogImage": "https://stabbed.wtf/albums/songabouthysteria.png"
+  },
+  {
     "id": "666WAYS2DIE",
     "title": "666 WAYS 2 DIE",
     "type": "Single",

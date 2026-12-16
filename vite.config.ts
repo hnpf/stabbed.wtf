@@ -12,12 +12,12 @@ function getGlobalPfpUrl(): string {
       const files = fs.readdirSync(pfpDir);
       for (const ext of exts) {
         if (files.includes(`main.${ext}`)) {
-          return `/photography/pfp/main.${ext}`;
+          return `/photography/pfp/pfp.${ext}`;
         }
       }
     }
   } catch {}
-  return '/photography/pfp/main.jpg';
+  return '/photography/pfp/pfp.png';
 }
 
 function terminalCliPlugin(env: Record<string, string>) {
@@ -159,14 +159,9 @@ export default defineConfig(({ mode }) => {
   
   return {
     plugins: [react(), tailwindcss(), terminalCliPlugin(env), imageProxyPlugin()],
-    envPrefix: ['VITE_', 'LASTFM_'],
     define: {
       '__GLOBAL_PFP__': JSON.stringify(getGlobalPfpUrl()),
       'import.meta.env.VITE_GLOBAL_PFP': JSON.stringify(getGlobalPfpUrl()),
-      'import.meta.env.VITE_LASTFM_API_KEY': JSON.stringify(env.VITE_LASTFM_API_KEY || env.LASTFM_API_KEY || ''),
-      'import.meta.env.VITE_LASTFM_USERNAME': JSON.stringify(env.VITE_LASTFM_USERNAME || env.LASTFM_USERNAME || ''),
-      'import.meta.env.LASTFM_API_KEY': JSON.stringify(env.LASTFM_API_KEY || env.VITE_LASTFM_API_KEY || ''),
-      'import.meta.env.LASTFM_USERNAME': JSON.stringify(env.LASTFM_USERNAME || env.VITE_LASTFM_USERNAME || ''),
     },
     resolve: {
       alias: {

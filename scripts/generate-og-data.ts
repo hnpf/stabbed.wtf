@@ -6,9 +6,6 @@ import { BLOG_POSTS, MUSIC_RELEASES, PROJECTS } from "../src/constants.ts";
 
 dotenv.config();
 
-const lastfmApiKey = process.env.LASTFM_API_KEY || process.env.VITE_LASTFM_API_KEY || "";
-const lastfmUsername = process.env.LASTFM_USERNAME || process.env.VITE_LASTFM_USERNAME || "rxvirex";
-
 const outputDir = path.join(process.cwd(), "functions", "_generated");
 const outputPath = path.join(outputDir, "og-data.js");
 const albumsDir = path.join(process.cwd(), "public", "albums");
@@ -19,12 +16,12 @@ function resolvePfpUrl(): string {
   const pfpDir = path.join(process.cwd(), "public", "photography", "pfp");
   const exts = ["webp", "png", "jpg", "jpeg", "avif", "svg"];
   for (const ext of exts) {
-    const filePath = path.join(pfpDir, `main.${ext}`);
+    const filePath = path.join(pfpDir, `pfp.${ext}`);
     if (fs.existsSync(filePath)) {
-      return `${SITE_URL}/photography/pfp/main.${ext}`;
+      return `${SITE_URL}/photography/pfp/pfp.${ext}`;
     }
   }
-  return `${SITE_URL}/photography/pfp/main.jpg`;
+  return `${SITE_URL}/photography/pfp/pfp.png`;
 }
 
 const resolvedPfpUrl = resolvePfpUrl();
@@ -105,10 +102,6 @@ export const PROFILE = {
   bandcamp: "https://rxvirex.bandcamp.com"
 };
 
-export const LASTFM_CONFIG = {
-  apiKey: ${JSON.stringify(lastfmApiKey)},
-  username: ${JSON.stringify(lastfmUsername)}
-};
 `;
 
 fs.mkdirSync(outputDir, { recursive: true });

@@ -1,4 +1,4 @@
-import { BLOG_POSTS, PROJECTS, MUSIC_RELEASES, PROFILE, LASTFM_CONFIG } from './_generated/terminal-data.js';
+import { BLOG_POSTS, PROJECTS, MUSIC_RELEASES, PROFILE } from './_generated/terminal-data.js';
 
 export const C = {
   reset: '\x1b[0m',
@@ -145,7 +145,7 @@ export function renderHome() {
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/blog${C.reset}        ${C.gray}# read recent blog posts${C.reset}`,
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/projects${C.reset}    ${C.gray}# check out my open source projects${C.reset}`,
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/music${C.reset}       ${C.gray}# music releases & discography${C.reset}`,
-    `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/now-playing${C.reset} ${C.gray}# live last.fm track scrobble${C.reset}`,
+    `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/now-playing${C.reset} ${C.gray}# live ListenBrainz track status${C.reset}`,
   ].join('\n');
 
   return [
@@ -181,7 +181,7 @@ export function renderHelp() {
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/blog/<slug>${C.reset}     ${C.gray}# read full article in terminal markdown${C.reset}`,
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/projects${C.reset}        ${C.gray}# browse open source software & repositories${C.reset}`,
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/music${C.reset}           ${C.gray}# discography (HATEWARE, FIRST ATTEMPT)${C.reset}`,
-    `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/now-playing${C.reset}     ${C.gray}# live Last.fm scrobble & track status${C.reset}`,
+    `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/now-playing${C.reset}     ${C.gray}# live ListenBrainz track status${C.reset}`,
     '',
     `  ${C.bold}${C.cream}Interactive & Guestbook${C.reset}`,
     `  ${C.green}$ curl${C.reset} ${C.cream}stabbed.wtf/guestbook${C.reset}       ${C.gray}# read recent guestbook entries${C.reset}`,
@@ -392,62 +392,52 @@ export function renderMusic() {
 
 export async function renderNowPlaying(env) {
   try {
-    const apiKey =
-      env?.LASTFM_API_KEY ||
-      env?.VITE_LASTFM_API_KEY ||
-      LASTFM_CONFIG?.apiKey ||
-      (typeof process !== 'undefined' ? process.env?.LASTFM_API_KEY || process.env?.VITE_LASTFM_API_KEY : '') ||
-      '';
     const username =
-      env?.LASTFM_USERNAME ||
-      env?.VITE_LASTFM_USERNAME ||
-      LASTFM_CONFIG?.username ||
-      (typeof process !== 'undefined' ? process.env?.LASTFM_USERNAME || process.env?.VITE_LASTFM_USERNAME : '') ||
+      env?.LISTENBRAINZ_USERNAME ||
+      (typeof process !== 'undefined' ? process.env?.LISTENBRAINZ_USERNAME : '') ||
       '';
+    const token = env?.LISTENBRAINZ_TOKEN ||
+      (typeof process !== 'undefined' ? process.env?.LISTENBRAINZ_TOKEN : '') || '';
 
-    if (!apiKey || !username) {
+    if (!token || !username) {
       return [
         '',
-        `  ${C.peach}♫ Last.fm Now Playing${C.reset}`,
-        `  ${C.gray}Status: last.fm API keys not configured.${C.reset}`,
+        `  ${C.peach}♫ ListenBrainz Now Playing${C.reset}`,
+        `  ${C.gray}Status: ListenBrainz username or token not configured.${C.reset}`,
         '',
       ].join('\n');
     }
 
-    const url = new URL('https://ws.audioscrobbler.com/2.0/');
-    url.searchParams.set('method', 'user.getrecenttracks');
-    url.searchParams.set('user', username);
-    url.searchParams.set('api_key', apiKey);
-    url.searchParams.set('format', 'json');
-    url.searchParams.set('limit', '2');
-
-    const res = await fetch(url.toString());
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json();
-
-    const tracks = Array.isArray(json?.recenttracks?.track)
-      ? json.recenttracks.track
-      : json?.recenttracks?.track
-      ? [json.recenttracks.track]
-      : [];
-
-    const track = tracks.find((item) => item?.['@attr']?.nowplaying === 'true') || tracks[0];
+    const headers = { Authorization: `Token ${token}` };
+    const encodedUsername = encodeURIComponent(username);
+    const [playingResponse, listensResponse] = await Promise.all([
+      fetch(`https://api.listenbrainz.org/1/user/${encodedUsername}/playing-now`, { headers }),
+      fetch(`https://api.listenbrainz.org/1/user/${encodedUsername}/listens?count=1`, { headers }),
+    ]);
+    if (!playingResponse.ok || !listensResponse.ok) {
+      throw new Error(`HTTP ${!playingResponse.ok ? playingResponse.status : listensResponse.status}`);
+    }
+    const [playingData, listensData] = await Promise.all([playingResponse.json(), listensResponse.json()]);
+    const playingListen = Array.isArray(playingData?.payload?.listens) ? playingData.payload.listens[0] : null;
+    const playingMetadata = playingListen?.track_metadata || null;
+    const listen = listensData?.payload?.listens?.[0];
+    const track = playingMetadata || listen?.track_metadata;
 
     if (!track) {
       return `\n  ${C.gray}No recent tracks found for ${username}.${C.reset}\n`;
     }
 
-    const isNowPlaying = track?.['@attr']?.nowplaying === 'true';
-    const artist = typeof track.artist === 'object' ? track.artist['#text'] : track.artist || 'Unknown';
-    const name = track.name || 'Unknown';
-    const album = typeof track.album === 'object' ? track.album['#text'] : track.album || '';
-    const trackUrl = track.url || '';
+    const isNowPlaying = Boolean(playingMetadata);
+    const artist = track.artist_name || 'Unknown';
+    const name = track.track_name || 'Unknown';
+    const album = track.release_name || '';
+    const trackUrl = track.additional_info?.origin_url || `https://listenbrainz.org/user/${encodedUsername}/`;
 
     const icon = isNowPlaying ? `${C.green}▶ NOW PLAYING${C.reset}` : `${C.gray}⏹ LAST SCROBBLED${C.reset}`;
 
     return [
       '',
-      `  ${icon}  ${C.gray}(Last.fm: @${username})${C.reset}`,
+      `  ${icon}  ${C.gray}(ListenBrainz: @${username})${C.reset}`,
       ` ${C.border}─────────────────────────────────────────────────────────────────────────────${C.reset}`,
       `  ${C.bold}${C.yellow}${name}${C.reset}  ${C.cream}by${C.reset}  ${C.bold}${C.pink}${artist}${C.reset}`,
       album ? `  ${C.gray}Album: ${album}${C.reset}` : '',
@@ -457,8 +447,8 @@ export async function renderNowPlaying(env) {
   } catch (err) {
     return [
       '',
-      `  ${C.peach}♫ Last.fm Now Playing${C.reset}`,
-      `  ${C.gray}cannot query last.fm at this moment: ${err.message} :(${C.reset}`,
+      `  ${C.peach}♫ ListenBrainz Now Playing${C.reset}`,
+      `  ${C.gray}cannot query ListenBrainz at this moment: ${err.message} :(${C.reset}`,
       '',
     ].join('\n');
   }

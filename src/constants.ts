@@ -45,6 +45,7 @@ export interface Photo {
 export const PFP_CANDIDATES = [
   "/photography/pfp/main.webp",
   "/photography/pfp/main.png",
+  "/photography/pfp/pfp.png",
   "/photography/pfp/main.jpg",
   "/photography/pfp/main.jpeg",
   "/photography/pfp/main.avif",
@@ -57,7 +58,7 @@ export const GLOBAL_PFP: string =
     ? __GLOBAL_PFP__
     : (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_GLOBAL_PFP)
       ? (import.meta as any).env.VITE_GLOBAL_PFP
-      : "/photography/pfp/main.jpg";
+      : "/photography/pfp/pfp.png";
 
 export const PROJECTS: Project[] = [
   {
