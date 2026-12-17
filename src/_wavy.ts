@@ -12,8 +12,8 @@ export function linear(
   x_curr?: number
 ) {
   const x_target = x_curr ?? x_end;
-  const wavelength = 20;
-  const amplitude = (y_max - y_min) / 2;
+  const wavelength = 28;
+  const amplitude = Math.min((y_max - y_min) / 2, 2.25);
   const y_mid = (y_max + y_min) / 2;
   const phase = (time / 1000) * 2 * Math.PI;
 

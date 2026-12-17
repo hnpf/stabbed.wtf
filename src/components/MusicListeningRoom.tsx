@@ -6,10 +6,11 @@ import { MUSIC_RELEASES, type MusicRelease, type MusicTrack } from "../constants
 import { useTheme } from "../ThemeContext";
 import { triggerReactionFeedback } from "../haptics";
 import M3Switch from "./M3Switch";
+import M3Slider from "./M3Slider";
 import { Ripple } from "./Ripple";
 import { BounceButton } from "./TechStack";
 import WavyProgress from "./WavyProgress";
-import { Album, PlayArrow, X, Share2, Heart, Info, MusicNote, ViewModule, ViewList, materialIcon } from "./MaterialIcon";
+import { Album, PlayArrow, X, Share2, Heart, Info, MusicNote, ViewModule, ViewList, ChevronLeft, ChevronRight, materialIcon } from "./MaterialIcon";
 
 const REACTIONS = ["🔥", "♥️", "💀", "✨"];
 const STORAGE_KEY = "stabbed_music_feedback_v1";
@@ -30,6 +31,8 @@ const CloseFullscreen = materialIcon("close_fullscreen");
 const ChevronUp = materialIcon("keyboard_arrow_up");
 const ChevronDown = materialIcon("keyboard_arrow_down");
 const Tune = materialIcon("tune");
+const VolumeDown = materialIcon("volume_down");
+const VolumeUp = materialIcon("volume_up");
 const TRANSPORT_SPRING = { type: "spring", stiffness: 680, damping: 30, mass: 0.48 };
 
 function AlbumCover({ release, className = "", iconSize = 24, style = {} }) {
@@ -62,7 +65,12 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
   const tracks = useMemo(() => MUSIC_RELEASES.flatMap((release) => (release.tracks || []).map((track) => ({ track, release }))), []);
   const rootRef = useRef<HTMLDivElement>(null);
   const releaseCyclerRef = useRef<HTMLDivElement>(null);
+  const releaseCyclerDragRef = useRef<{ pointerId: number; startX: number; startY: number; scrollLeft: number; target: HTMLElement; dragging: boolean } | null>(null);
+  const suppressReleaseClickRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const compressorRef = useRef<DynamicsCompressorNode | null>(null);
   const dragControls = useDragControls();
   const countedListenRef = useRef(null);
   const playerEntryY = useMotionValue(0);
@@ -93,6 +101,11 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [audioError, setAudioError] = useState(false);
+  const [volume, setVolume] = useState(() => {
+    const stored = Number(localStorage.getItem("stabbed_music_volume"));
+    return Number.isFinite(stored) ? Math.min(100, Math.max(0, stored)) : 100;
+  });
+  const [normalizeAudio, setNormalizeAudio] = useState(() => localStorage.getItem("stabbed_music_normalize") === "true");
   const [menuTrack, setMenuTrack] = useState(null);
   const [menuSource, setMenuSource] = useState<"player" | "track">("track");
   const [shareFeedback, setShareFeedback] = useState("");
@@ -181,6 +194,14 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
     };
   }, [active]);
 
+  const scrollReleaseCycler = (direction: -1 | 1) => {
+    const cycler = releaseCyclerRef.current;
+    if (!cycler) return;
+    const card = cycler.querySelector<HTMLElement>("button");
+    const distance = card ? card.offsetWidth + 12 : cycler.clientWidth * 0.8;
+    cycler.scrollBy({ left: direction * distance, behavior: "smooth" });
+  };
+
   useEffect(() => {
     fetch("/api/music-analytics")
       .then((response) => response.ok ? response.json() : {})
@@ -191,6 +212,54 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(feedback));
   }, [feedback]);
+
+  useEffect(() => {
+    localStorage.setItem("stabbed_music_volume", String(volume));
+    if (audioRef.current) audioRef.current.volume = volume / 100;
+  }, [volume]);
+
+  useEffect(() => {
+    localStorage.setItem("stabbed_music_normalize", String(normalizeAudio));
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    try {
+      if (!audioContextRef.current) {
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioContextClass) return;
+
+        const context = new AudioContextClass();
+        const source = context.createMediaElementSource(audio);
+        const compressor = context.createDynamicsCompressor();
+
+        compressor.threshold.value = -18;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.25;
+
+        audioContextRef.current = context;
+        audioSourceRef.current = source;
+        compressorRef.current = compressor;
+      }
+
+      const context = audioContextRef.current;
+      const source = audioSourceRef.current;
+      const compressor = compressorRef.current;
+      if (!context || !source || !compressor) return;
+
+      source.disconnect();
+      compressor.disconnect();
+
+      if (normalizeAudio) {
+        source.connect(compressor);
+        compressor.connect(context.destination);
+        void context.resume();
+      } else {
+        source.connect(context.destination);
+      }
+    } catch {}
+  }, [normalizeAudio]);
 
   useEffect(() => {
     if (!current || !isPlaying) return;
@@ -487,7 +556,7 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
     <div className="space-y-1">
       <div className="relative h-6 px-1">
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2">
-          <WavyProgress percent={duration ? (time / duration) * 100 : 0} height={18} thickness={3} animated={isPlaying} className="block w-full text-[var(--primary)]" />
+          <WavyProgress percent={duration ? (time / duration) * 100 : 0} height={18} thickness={2} animated={isPlaying} className="block w-full text-[var(--primary)]" />
         </div>
         <input
           aria-label="Track progress"
@@ -644,7 +713,7 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
       {inQueue && <button data-ripple-skip onClick={() => dismissQueueTrack(item.track.id)} className="grid size-9 place-items-center rounded-full opacity-55 hover:opacity-100" aria-label={`Remove ${item.track.title} from queue`}><X size={18} /></button>}
       </div>
     </motion.div>
-  );
+    );
   };
 
   return (
@@ -673,7 +742,49 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
         <div className="group/release-cycler relative">
         <div
           ref={releaseCyclerRef}
-          className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide"
+          className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide md:cursor-grab"
+          onPointerDown={(event) => {
+            if (event.pointerType !== "mouse" || event.button !== 0) return;
+            releaseCyclerDragRef.current = {
+              pointerId: event.pointerId,
+              startX: event.clientX,
+              startY: event.clientY,
+              scrollLeft: event.currentTarget.scrollLeft,
+              target: event.target as HTMLElement,
+              dragging: false,
+            };
+          }}
+          onPointerMove={(event) => {
+            const drag = releaseCyclerDragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            const deltaX = event.clientX - drag.startX;
+            const deltaY = event.clientY - drag.startY;
+            if (!drag.dragging) {
+              if (Math.abs(deltaX) < 5 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+              drag.dragging = true;
+              drag.target.setPointerCapture(event.pointerId);
+              event.currentTarget.classList.replace("md:cursor-grab", "md:cursor-grabbing");
+            }
+            event.currentTarget.scrollLeft = drag.scrollLeft - deltaX;
+          }}
+          onPointerUp={(event) => {
+            const drag = releaseCyclerDragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            if (drag.dragging) suppressReleaseClickRef.current = true;
+            releaseCyclerDragRef.current = null;
+            event.currentTarget.classList.replace("md:cursor-grabbing", "md:cursor-grab");
+          }}
+          onPointerCancel={(event) => {
+            if (releaseCyclerDragRef.current?.pointerId !== event.pointerId) return;
+            releaseCyclerDragRef.current = null;
+            event.currentTarget.classList.replace("md:cursor-grabbing", "md:cursor-grab");
+          }}
+          onClickCapture={(event) => {
+            if (!suppressReleaseClickRef.current) return;
+            suppressReleaseClickRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
           style={releaseCyclerHasBefore || releaseCyclerHasMore ? {
             maskImage: `linear-gradient(to right, ${releaseCyclerHasBefore ? "transparent" : "black"} 0, black 20px, black calc(100% - 20px), ${releaseCyclerHasMore ? "transparent" : "black"} 100%)`,
             WebkitMaskImage: `linear-gradient(to right, ${releaseCyclerHasBefore ? "transparent" : "black"} 0, black 20px, black calc(100% - 20px), ${releaseCyclerHasMore ? "transparent" : "black"} 100%)`,
@@ -690,6 +801,28 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
             {releaseCyclerHasBefore && <motion.div aria-hidden="true" initial={{ opacity: 0, x: -5 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -5 }} transition={{ duration: 0.24 }} className="pointer-events-none absolute inset-y-1 left-0 w-[2px] bg-black/45 shadow-[8px_0_14px_3px_rgba(0,0,0,0.7)]" />}
             {releaseCyclerHasMore && <motion.div aria-hidden="true" initial={{ opacity: 0, x: 5 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 5 }} transition={{ duration: 0.24 }} className="pointer-events-none absolute inset-y-1 right-0 w-[2px] bg-black/45 shadow-[-8px_0_14px_3px_rgba(0,0,0,0.7)]" />}
           </AnimatePresence>
+          {releaseCyclerHasBefore && (
+            <button
+              type="button"
+              onClick={() => scrollReleaseCycler(-1)}
+              aria-label="Scroll releases left"
+              title="Previous releases"
+              className="absolute left-1 top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-[var(--outline-variant)] bg-[var(--surface)]/95 shadow-lg transition-transform hover:scale-105 hover:bg-[var(--surface-variant)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+            >
+              <ChevronLeft size={22} />
+            </button>
+          )}
+          {releaseCyclerHasMore && (
+            <button
+              type="button"
+              onClick={() => scrollReleaseCycler(1)}
+              aria-label="Scroll releases right"
+              title="More releases"
+              className="absolute right-1 top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-[var(--outline-variant)] bg-[var(--surface)]/95 shadow-lg transition-transform hover:scale-105 hover:bg-[var(--surface-variant)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+            >
+              <ChevronRight size={22} />
+            </button>
+          )}
         </div>
 
         {selectedRelease && (
@@ -735,13 +868,9 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
             dragMomentum={false}
             dragConstraints={rootRef}
             onDragEnd={(_event, info) => {
-              if (!isMobile) {
-                // Mark that a drag happened so the next click is suppressed
+              if (!isMobile && !expanded) {
                 wasPlayerDragged.current = true;
                 window.setTimeout(() => { wasPlayerDragged.current = false; }, 300);
-                if (expanded && info.offset.y > 110) {
-                  setExpanded(false);
-                }
               }
             }}
             transition={{ ...TRANSPORT_SPRING, stiffness: 560, damping: 27, mass: 0.52, layout: { type: "spring", stiffness: 360, damping: 34, mass: 0.8 } }}
@@ -771,7 +900,11 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                 <button
                   data-ripple-skip
                   onPointerDown={(event) => {
-                    if (!isMobile || event.pointerType !== "touch") return;
+                    if (!isMobile) {
+                      dragControls.start(event);
+                      return;
+                    }
+                    if (event.pointerType !== "touch") return;
                     playerPointerStart.current = { x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: event.timeStamp, velocityY: 0 };
                     event.currentTarget.setPointerCapture(event.pointerId);
                   }}
@@ -809,12 +942,12 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                     }
                     settlePlayer(true);
                   }}
-                  className={`relative z-10 flex min-w-0 flex-1 items-center gap-3 overflow-hidden text-left ${isMobile ? "touch-none" : ""}`}
+                  className={`relative z-10 flex min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-xl px-1 text-left transition-colors hover:bg-[var(--surface-variant)]/60 ${isMobile ? "touch-none" : ""}`}
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.span key={current.track.id} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14 }} transition={TRANSPORT_SPRING} className="flex min-w-0 flex-1 items-center gap-3">
                       {isMobile ? <motion.div aria-hidden="true" className="size-10 shrink-0 overflow-hidden rounded-xl" style={{ opacity: coverSlotOpacity }}><AlbumCover release={current.release} className="h-full w-full rounded-xl" iconSize={20} /></motion.div> : <AlbumCover release={current.release} className="size-10 rounded-xl" iconSize={20} />}
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-black">{current.track.title}</span><span className="block truncate text-xs opacity-55">{current.release.title}</span></span>
+                      <span className="min-w-0 flex-1"><motion.h2 layoutId="player-track-title" className="truncate text-left text-xl font-black sm:text-2xl">{current.track.title}</motion.h2><span className="block truncate text-xs opacity-55">{current.release.title}</span></span>
                     </motion.span>
                   </AnimatePresence>
                 </button>
@@ -849,32 +982,37 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                       <div className="relative flex h-14 shrink-0 items-center justify-center px-4 md:h-16 md:px-6">
                         <button
                           onPointerDown={(event) => {
-                            if (isMobile && event.pointerType === "touch") {
-                              // Store start but do NOT capture yet. We wait to confirm
-                              // this is a downward drag before stealing touch events.
-                              playerPointerStart.current = { x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: event.timeStamp, velocityY: 0 };
-                            }
-                            // Desktop: no dragControls.start() here. The handle is a
-                            // click target only in expanded mode; dragging the whole
-                            // expanded panel causes an onClick/onDragEnd race.
+                            playerPointerStart.current = { x: event.clientX, y: event.clientY, lastY: event.clientY, lastTime: event.timeStamp, velocityY: 0 };
                           }}
                           onClick={() => {
-                            // On desktop, clicking the drag handle collapses the player
-                            if (!isMobile) setExpanded(false);
+                            if (wasPlayerDragged.current) {
+                              wasPlayerDragged.current = false;
+                              return;
+                            }
+                            settlePlayer(false);
                           }}
                           onPointerMove={(event) => {
-                            if (!isMobile || event.pointerType !== "touch" || !playerPointerStart.current) return;
+                            if (!playerPointerStart.current) return;
                             const start = playerPointerStart.current;
                             const deltaX = event.clientX - start.x;
                             const deltaY = event.clientY - start.y;
+                            if (!isMobile && event.pointerType === "mouse") {
+                              const deltaY = event.clientY - start.y;
+                              if (deltaY > 48) {
+                                wasPlayerDragged.current = true;
+                                window.setTimeout(() => { wasPlayerDragged.current = false; }, 300);
+                                settlePlayer(false);
+                              }
+                              playerPointerStart.current = null;
+                              return;
+                            }
+                            if (event.pointerType !== "touch") return;
                             if (!start.captured) {
-                              // Ignore tiny movements, abort on upward or horizontal scroll.
                               if (Math.abs(deltaY) < 6 && Math.abs(deltaX) < 6) return;
                               if (deltaY <= 0 || Math.abs(deltaX) > Math.abs(deltaY)) {
                                 playerPointerStart.current = null;
                                 return;
                               }
-                              // Confirmed downward drag, now capture.
                               start.captured = true;
                               event.currentTarget.setPointerCapture(event.pointerId);
                             }
@@ -886,15 +1024,27 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                             miniProgress.set(progress);
                           }}
                           onPointerUp={(event) => {
-                            if (!isMobile || event.pointerType !== "touch") return;
                             const start = playerPointerStart.current;
-                            if (start && start.captured) {
+                            if (!start) return;
+                            if (!isMobile && event.pointerType === "mouse") {
+                              const deltaY = event.clientY - start.y;
+                              if (deltaY > 48) {
+                                wasPlayerDragged.current = true;
+                                window.setTimeout(() => { wasPlayerDragged.current = false; }, 300);
+                                settlePlayer(false);
+                              }
+                              playerPointerStart.current = null;
+                              return;
+                            }
+                            if (event.pointerType !== "touch") return;
+                            if (start.captured) {
                               const deltaY = event.clientY - start.y;
                               const shouldCollapse = deltaY > 48 || (deltaY > 12 && start.velocityY > 0.5);
+                              if (shouldCollapse) {
+                                wasPlayerDragged.current = true;
+                                window.setTimeout(() => { wasPlayerDragged.current = false; }, 300);
+                              }
                               settlePlayer(!shouldCollapse);
-                            } else if (!start) {
-                              // No drag started, treat as a tap.
-                              settlePlayer(true);
                             }
                             playerPointerStart.current = null;
                           }}
@@ -902,7 +1052,7 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                             if (playerPointerStart.current?.captured) settlePlayer(true);
                             playerPointerStart.current = null;
                           }}
-                          className="flex h-full flex-1 touch-none items-center justify-center md:justify-start"
+                          className="flex h-full flex-1 touch-none items-center justify-center rounded-xl transition-colors hover:bg-[var(--surface-variant)]/60 md:justify-start"
                           aria-label="Drag down to collapse player"
                         >
                           <span className="h-1.5 w-12 rounded-full bg-[var(--outline-variant)]/70 md:hidden" />
@@ -930,7 +1080,7 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                           }}
                         >
                           {playerOptionsBar}
-                          <motion.button layout whileTap={{ scale: 0.98 }} transition={TRANSPORT_SPRING} onClick={() => setPlayerView("up-next")} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--surface-variant)] px-4 text-sm font-black hover:bg-[var(--primary-container)]">
+                          <motion.button layout whileTap={{ scale: 0.98 }} transition={TRANSPORT_SPRING} onClick={() => setPlayerView("up-next")} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--primary-container)] px-4 py-3 text-sm font-black text-[var(--on-primary-container)]">
                             <QueueMusic size={18} /> Up next <span className="text-xs font-medium opacity-55">· {nextUp.length} tracks</span><ChevronUp size={18} />
                           </motion.button>
                         </div>
@@ -947,81 +1097,22 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
                     >
                       <div className="flex shrink-0 items-center gap-3 border-b border-[var(--outline-variant)]/45 px-4 py-3">
                         <button onPointerDown={(event) => { if (!isMobile) dragControls.start(event); }} onClick={() => setPlayerView("now-playing")} className="flex min-w-0 flex-1 items-center gap-3 text-left touch-none" aria-label="Back to now playing">
-                          <AlbumCover release={current.release} className="size-11 rounded-xl" iconSize={20} />
-                          <span className="min-w-0"><span className="block truncate text-sm font-black">{current.track.title}</span><span className="block truncate text-xs opacity-55">{current.release.title} · {ARTIST}</span></span>
-                          <ChevronDown className="md:hidden" size={19} />
+                          <ChevronDown size={19} className="md:hidden" />
+                          <span className="min-w-0"><span className="block truncate text-sm font-black">Up next</span><span className="block truncate text-xs opacity-55">{queue.length} tracks in queue</span></span>
                         </button>
                         <button onClick={() => settlePlayer(false)} className="grid size-10 place-items-center rounded-full hover:bg-[var(--surface-variant)]" aria-label="Collapse player"><CloseFullscreen size={18} /></button>
                       </div>
-                      <div className="min-h-0 flex-1 overflow-y-auto touch-pan-y">
-                        <div className="px-5 pb-4 pt-5">
-                          <div
-                            onTouchStart={(event) => { optionsTouchStart.current = event.touches[0]?.clientY ?? null; }}
-                            onTouchEnd={(event) => {
-                              if (optionsTouchStart.current === null) return;
-                              if (event.changedTouches[0].clientY - optionsTouchStart.current > 48) setPlayerView("now-playing");
-                              optionsTouchStart.current = null;
-                            }}
-                            className="flex items-center gap-4 rounded-2xl border border-[var(--outline-variant)]/45 bg-[var(--surface-variant)]/25 p-3"
-                          >
-                            <button onClick={() => setReleasePickerOpen((open) => !open)} aria-label="Choose release" className="size-20 shrink-0 overflow-hidden rounded-xl"><AlbumCover release={current.release} className="size-20 rounded-xl" iconSize={26} /></button>
-                            <div className="min-w-0 flex-1"><p className="truncate text-lg font-black">{current.track.title}</p><p className="truncate text-sm opacity-55">{current.release.title} · {ARTIST}</p><p className="mt-1 text-xs opacity-50">{stats.listens || 0} plays</p></div>
-                          </div>
-                          {releasePickerOpen && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mt-3 grid gap-2 rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface)] p-2">{MUSIC_RELEASES.filter((release) => release.tracks?.length).map((release, index) => <motion.button layout key={release.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ ...TRANSPORT_SPRING, delay: index * 0.04 }} onClick={() => { setSelectedReleaseId(release.id); setReleasePickerOpen(false); }} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-[var(--surface-variant)]"><AlbumCover release={release} className="size-10 rounded-lg" iconSize={18} /><span className="text-sm font-bold">{release.title}</span></motion.button>)}</motion.div>}
-                          <div className="mt-4">{progressControl}</div>
-                          <div className="mt-2">{transportControls}</div>
-                          {audioError && <p role="status" className="mt-3 text-center text-xs text-[var(--error)]">The audio file couldn't be played. :(</p>}
-                          <div className="mt-4 flex items-center justify-between gap-2 rounded-4xl border border-[var(--outline-variant)]/40 bg-[var(--surface-variant)]/25 px-2 py-2">
-                            <div className="flex shrink-0 items-center rounded-full bg-[var(--surface-variant)] p-1">
-                              <button onClick={() => toggleFeedback("like")} className={`inline-flex h-10 items-center gap-2 rounded-full px-3 text-sm ${selectedFeedback("like") ? "bg-[var(--primary)] text-[var(--on-primary)]" : "hover:bg-[var(--surface)]"}`} aria-label={`Like track, ${stats.likes || 0} likes`}>{feedbackIcon("like", current.track.id, selectedFeedback("like"), Heart)}<span>Like</span><motion.span key={`likes:${stats.likes || 0}`} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={TRANSPORT_SPRING} className="text-xs tabular-nums opacity-65">{stats.likes || 0}</motion.span></button>
-                              <button onClick={() => toggleFeedback("dislike")} className={`inline-flex h-10 items-center gap-2 rounded-full px-3 text-sm ${selectedFeedback("dislike") ? "bg-[var(--primary)] text-[var(--on-primary)]" : "hover:bg-[var(--surface)]"}`} aria-label={`Dislike track, ${stats.dislikes || 0} dislikes`}>{feedbackIcon("dislike", current.track.id, selectedFeedback("dislike"), ThumbDown)}<span>Dislike</span><motion.span key={`dislikes:${stats.dislikes || 0}`} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={TRANSPORT_SPRING} className="text-xs tabular-nums opacity-65">{stats.dislikes || 0}</motion.span></button>
-                            </div>
-                            <div role="region" aria-label="Track reactions" tabIndex={0} className="flex w-[9.5rem] max-w-[32vw] shrink-0 snap-x snap-mandatory gap-1 overflow-x-auto overscroll-x-contain scrollbar-hide focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
-                              {REACTIONS.map((emoji) => <motion.button key={emoji} whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.92 }} transition={{ type: "spring", stiffness: 500, damping: 28 }} onClick={() => toggleReaction(emoji)} className={`flex h-10 w-12 min-w-12 shrink-0 snap-start items-center justify-center gap-1 rounded-full px-1 ${feedback[`reaction:${current.track.id}:${emoji}`] ? "bg-[var(--primary)]/15" : "hover:bg-[var(--surface-variant)]"}`} aria-label={`React ${emoji}, ${stats.reactions?.[emoji] || 0}`}><span className="text-lg">{emoji}</span><motion.span key={`${emoji}:${stats.reactions?.[emoji] || 0}`} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={TRANSPORT_SPRING} className="text-[10px] tabular-nums opacity-65">{stats.reactions?.[emoji] || 0}</motion.span></motion.button>)}
-                            </div>
-                          </div>
-                        </div>
-                        {queueOpen ? (
-                          <div className="border-t border-[var(--outline-variant)]/45 px-4 pb-3">
-                            <div className="flex items-center justify-between py-3"><h3 className="font-black">Queue <span className="text-xs font-medium opacity-50">{queue.length}</span></h3><button onClick={() => setQueueOpen(false)} className="grid size-9 place-items-center rounded-full hover:bg-[var(--surface-variant)]" aria-label="Show upcoming tracks"><ChevronUp size={18} /></button></div>
-                            <div className="flex flex-col gap-1 rounded-3xl border border-[var(--outline-variant)]/50 bg-[var(--surface-container)] p-2">
-                              {queue.map((item, index) => trackRow(item, index, true, queue.length))}
-                            </div>
+                      <div className="min-h-0 flex-1 overflow-y-auto touch-pan-y px-3 py-3">
+                        {queue.length ? (
+                          <div className="flex flex-col gap-1 rounded-3xl border border-[var(--outline-variant)]/50 bg-[var(--surface-container)] p-2">
+                            {queue.map((item, index) => trackRow(item, index, true, queue.length))}
                           </div>
                         ) : (
-                          <div className="px-4 pb-3">
-                            <div className="flex items-center justify-between rounded-t-3xl border border-b-0 border-[var(--outline-variant)]/50 bg-[var(--surface-container)] px-3 py-2"><h3 className="text-sm font-black">Up next</h3><button onClick={() => setQueueOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-[var(--surface)] px-3 py-2 text-xs font-bold hover:bg-[var(--surface-variant)]"><QueueMusic size={17} /> Full queue</button></div>
-                            <div className="flex flex-col gap-1 rounded-b-3xl border border-[var(--outline-variant)]/50 bg-[var(--surface-container)] p-2">{nextUp.map((item, index) => trackRow(item, index, false, nextUp.length))}</div>
-                          </div>
+                          <div className="grid min-h-40 place-items-center rounded-3xl border border-[var(--outline-variant)]/45 text-sm opacity-55">Queue is empty</div>
                         )}
-                        <div
-                          className="sticky bottom-0 space-y-2 border-t border-[var(--outline-variant)]/45 bg-[var(--surface)]/95 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 backdrop-blur-xl md:pb-3"
-                          onTouchStart={(event) => { optionsTouchStart.current = event.touches[0]?.clientY ?? null; }}
-                          onTouchEnd={(event) => {
-                            if (optionsTouchStart.current === null) return;
-                            if (event.changedTouches[0].clientY - optionsTouchStart.current > 48) setPlayerView("now-playing");
-                            optionsTouchStart.current = null;
-                          }}
-                        >
-                          {playerOptionsBar}
-                          <motion.button layout whileTap={{ scale: 0.98 }} transition={TRANSPORT_SPRING} onClick={() => setQueueOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--primary-container)] px-4 py-3 text-sm font-black text-[var(--on-primary-container)]">
-                            <AnimatePresence mode="wait" initial={false}>
-                              <motion.span key={queueOpen ? "show-next-icon" : "full-queue-icon"} initial={{ opacity: 0, y: queueOpen ? -5 : 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: queueOpen ? 5 : -5 }} transition={{ duration: 0.14, ease: "easeOut" }} className="flex shrink-0 items-center">
-                                {queueOpen ? <ChevronUp size={19} /> : <QueueMusic size={19} />}
-                              </motion.span>
-                            </AnimatePresence>
-                            <AnimatePresence mode="wait" initial={false}>
-                              <motion.span key={queueOpen ? "show-next-label" : "full-queue-label"} initial={{ opacity: 0, y: queueOpen ? -5 : 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: queueOpen ? 5 : -5 }} transition={{ duration: 0.14, ease: "easeOut" }}>
-                                {queueOpen ? "Show what's next" : "Full queue"}
-                              </motion.span>
-                            </AnimatePresence>
-                            <AnimatePresence mode="wait" initial={false}>
-                              <motion.span key={`${queueOpen ? "queue-count" : "next-count"}-${queueOpen ? queue.length : nextUp.length}`} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 0.6, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.14, ease: "easeOut" }} className="text-xs">
-                                · {queueOpen ? queue.length : nextUp.length} tracks
-                              </motion.span>
-                            </AnimatePresence>
-                          </motion.button>
-                        </div>
+                        <motion.button layout whileTap={{ scale: 0.985 }} onClick={() => setPlayerView("now-playing")} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--surface-variant] text-sm font-black">
+                          <ChevronDown size={18} /> Back to now playing
+                        </motion.button>
                       </div>
                     </motion.section>
                   )}
@@ -1047,20 +1138,58 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
         <AnimatePresence>
         {menuTrack && <motion.div key={menuTrack.track.id} data-ripple-skip initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} style={expanded && menuAnchor && !isMobile ? { paddingRight: menuAnchor.right, paddingBottom: menuAnchor.bottom } : undefined} className={`fixed inset-0 z-[130] flex items-end justify-center ${isMobile ? `${expanded ? "bg-transparent" : "bg-black/45"} px-2 pt-3` : expanded && menuAnchor ? "md:items-end md:justify-end md:bg-transparent" : "bg-black/45 md:items-start md:justify-end md:bg-transparent md:p-4"}`} onClick={() => setMenuTrack(null)}>
           <motion.div initial={isMobile ? { opacity: 0, y: 70, scale: 0.97 } : { opacity: 0, y: -12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={isMobile ? { opacity: 0, y: 50, scale: 0.98 } : { opacity: 0, y: -8, scale: 0.97 }} transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.8 }} drag={isMobile ? "y" : false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.22 }} onDragEnd={(_event, info) => { if (info.offset.y > 100) setMenuTrack(null); }} className={`flex max-h-[calc(100dvh-12px)] w-full flex-col overflow-hidden border border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)] shadow-2xl ${isMobile ? "rounded-t-[28px] rounded-b-none" : "rounded-[28px] md:w-[420px] md:max-h-[min(820px,calc(100dvh-2rem))]"}`} onClick={(event) => event.stopPropagation()}>
-            <div className="flex shrink-0 items-center gap-3 p-4"><AlbumCover release={menuTrack.release} className="size-14 rounded-xl" iconSize={22} /><div className="min-w-0 flex-1"><p className="truncate font-black">{menuTrack.track.title}</p><p className="truncate text-xs opacity-55">{menuTrack.release.title} · {ARTIST}</p></div><button onClick={() => setMenuTrack(null)} className="group relative isolate grid size-10 min-w-10 shrink-0 aspect-square place-items-center overflow-hidden rounded-[18px] bg-[var(--surface-variant)] hover:bg-[var(--primary-container)]" aria-label="Close track menu"><Ripple enableHaptics={false} /><span className="relative py-2"><X size={18} className="transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:rotate-180 group-hover:scale-110" /></span></button></div>
+            <div className="flex shrink-0 items-center gap-3 p-4"><AlbumCover release={menuTrack.release} className="size-14 rounded-xl" iconSize={22} /><div className="min-w-0 flex-1"><p className="truncate font-black">{menuTrack.track.title}</p><p className="truncate text-xs opacity-55">{menuTrack.release.title} · ARTIST</p></div><button onClick={() => setMenuTrack(null)} className="group relative isolate grid size-10 min-w-10 shrink-0 aspect-square place-items-center overflow-hidden rounded-[18px] bg-[var(--surface-variant)] hover:bg-[var(--primary-container)]" aria-label="Close track menu"><Ripple enableHaptics={false} /><span className="relative py-2"><X size={18} className="transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:rotate-180 group-hover:scale-110" /></span></button></div>
             <div className="min-h-0 flex-1 overflow-y-auto touch-pan-y">
             <AnimatePresence mode="wait" initial={false}>
             {menuTab === "options" ? <motion.div key="menu-options" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ type: "spring", stiffness: 420, damping: 32 }} className="px-4 pb-4">
+              {menuSource === "player" && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ ...TRANSPORT_SPRING, delay: 0.02 }}
+                  className="relative mb-2 rounded-[20px] bg-[var(--surface-container-low)] px-3 pb-1 pt-10"
+                >
+                  <div className="absolute left-4 top-2 text-[12px] font-black tracking-[0.08em] opacity-55">Volume</div>
+                  <M3Slider
+                    value={volume}
+                    onChange={setVolume}
+                    min={0}
+                    max={100}
+                    step={1}
+                    size="s"
+                    endStops={true}
+                    showValue={true}
+                    leadingIcon={<VolumeDown size={16} />}
+                    trailingIcon={<VolumeUp size={16} />}
+                    format={(value) => `${value.toFixed(0)}%`}
+                  />
+                  <div className="mt-1 flex items-center justify-between rounded-full px-1 py-1">
+                    <span className="text-xs font-black">Audio normalization</span>
+                    <M3Switch
+                      checked={normalizeAudio}
+                      onChange={setNormalizeAudio}
+                      icons="both"
+                    />
+                  </div>
+                </motion.div>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 <motion.button initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.03 }} whileTap={{ scale: 0.96 }} onClick={(event) => { pulseFeedbackControl(event); startTrack(menuTrack, true); window.setTimeout(() => setMenuTrack(null), 100); }} className="relative isolate flex flex-col items-center gap-1 overflow-hidden rounded-2xl bg-[var(--primary-container)] py-3 text-sm font-black text-[var(--on-primary-container)]"><Ripple enableHaptics={false} /><span className="relative z-[1] flex flex-col items-center gap-1"><PlayArrow size={23} fill />Play</span></motion.button>
                 <motion.button initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.08 }} whileTap={{ scale: 0.96 }} onClick={(event) => handlePlayerLike(event, menuTrack.track.id)} aria-pressed={selectedFeedback("like", menuTrack.track.id)} className={`relative isolate flex flex-col items-center gap-1 overflow-hidden rounded-2xl py-3 text-sm font-black ${selectedFeedback("like", menuTrack.track.id) ? "bg-[var(--primary)] text-[var(--on-primary)]" : "bg-[var(--surface-variant)]"}`}><Ripple enableHaptics={false} /><span className="relative z-[1] flex flex-col items-center gap-1">{feedbackIcon("like", menuTrack.track.id, selectedFeedback("like", menuTrack.track.id), Heart, 22)}<span>Like</span></span></motion.button>
                 <motion.button initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.13 }} whileTap={{ scale: 0.96 }} onClick={(event) => { pulseFeedbackControl(event); void shareTrack(menuTrack); }} className="relative isolate flex flex-col items-center gap-1 overflow-hidden rounded-2xl bg-[var(--primary-container)] py-3 text-sm font-black text-[var(--on-primary-container)]"><Ripple enableHaptics={false} /><span className="relative z-[1] flex flex-col items-center gap-1"><Share2 size={22} />{shareFeedback || "Share"}</span></motion.button>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.16 }} whileTap={{ scale: 0.985 }} onClick={() => addToQueue(menuTrack)} className="relative isolate inline-flex min-h-12 items-center justify-center gap-1.5 overflow-hidden rounded-full bg-[var(--primary-container)] px-3 py-3 text-sm font-black text-[var(--on-primary-container)]"><Ripple enableHaptics={false} /><span className="relative z-[1] inline-flex items-center justify-center gap-1.5"><QueueMusic size={18} />Add to queue</span></motion.button>
+                <motion.button initial={{ opacity: 0, y:  10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.16 }} whileTap={{ scale: 0.985 }} onClick={() => addToQueue(menuTrack)} className="relative isolate inline-flex min-h-12 items-center justify-center gap-1.5 overflow-hidden rounded-full bg-[var(--primary-container)] px-3 py-3 text-sm font-black text-[var(--on-primary-container)]"><Ripple enableHaptics={false} /><span className="relative z-[1] inline-flex items-center justify-center gap-1.5"><QueueMusic size={18} />Add to queue</span></motion.button>
                 <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.2 }} whileTap={{ scale: 0.985 }} onClick={() => addToQueue(menuTrack, true)} className="relative isolate inline-flex min-h-12 items-center justify-center gap-1.5 overflow-hidden rounded-full bg-[var(--surface-variant)] px-3 py-3 text-sm font-black"><Ripple enableHaptics={false} /><span className="relative z-[1] inline-flex items-center justify-center gap-1.5"><ReadMore size={18} />Play next</span></motion.button>
               </div>
-              {menuSource === "player" && <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...TRANSPORT_SPRING, delay: 0.24 }} whileTap={{ scale: 0.985 }} onClick={dismissPlayerAndQueue} className="relative isolate mt-2 flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-[var(--error)]/10 px-4 py-3 text-sm font-black text-[var(--error)]"><Ripple enableHaptics={false} /><span className="relative z-[1] flex items-center justify-center gap-2"><X size={18} />Dismiss player &amp; clear queue</span></motion.button>}
+              {menuSource === "player" && <motion.button
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...TRANSPORT_SPRING, delay: 0.24 }}
+                whileTap={{ scale: 0.985 }}
+                onClick={dismissPlayerAndQueue}
+                className="relative isolate mt-2 flex min-h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-[var(--error)]/10 px-4 py-3 text-sm font-black text-[var(--error)]"
+              ><Ripple enableHaptics={false} /><span className="relative z-[1] flex items-center justify-center gap-2"><X size={18} />Dismiss player &amp; clear queue</span></motion.button>}
             </motion.div> : <motion.div key="menu-info" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ type: "spring", stiffness: 420, damping: 32 }} className="divide-y divide-[var(--outline-variant)]/40 px-4 pb-3 text-sm">
               {[['Duration', menuTrack.track.duration || (menuTrack.release.duration ?? 'Available on playback')], ['Release', menuTrack.release.title], ['Artist', ARTIST], ['Audio', menuTrack.track.format || 'WAV'], ['Sample rate', `${(menuTrack.track.sampleRate || 0) / 1000} kHz`], ['Bitrate', `${Math.round((menuTrack.track.bitrate || 0) / 1000)} kb/s`], ['Streams', `${analytics[menuTrack.track.id]?.listens || 0} plays`]].map(([label, value], index, list) => <motion.div key={label} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ ...TRANSPORT_SPRING, delay: index * 0.045 }} className={`flex justify-between gap-4 py-3 ${index === 0 ? "pt-4" : ""} ${index === list.length - 1 ? "pb-4" : ""}`}><span className="opacity-55">{label}</span><span className="text-right font-bold">{value}</span></motion.div>)}
             </motion.div>}
