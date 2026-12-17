@@ -770,7 +770,10 @@ export function MusicListeningRoom({ active, catalogHost, hideMiniPlayer = false
           onPointerUp={(event) => {
             const drag = releaseCyclerDragRef.current;
             if (!drag || drag.pointerId !== event.pointerId) return;
-            if (drag.dragging) suppressReleaseClickRef.current = true;
+            if (drag.dragging) {
+              suppressReleaseClickRef.current = true;
+              window.setTimeout(() => { suppressReleaseClickRef.current = false; }, 0);
+            }
             releaseCyclerDragRef.current = null;
             event.currentTarget.classList.replace("md:cursor-grabbing", "md:cursor-grab");
           }}
