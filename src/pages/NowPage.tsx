@@ -217,7 +217,15 @@ const ListenBrainzNowPlayingCard = () => {
 
   const fetchFromListenBrainz = async (): Promise<TrackData> => {
     const response = await fetch("/api/listenbrainz/now-playing");
-    const data = await response.json();
+    const text = await response.text();
+    let data: any = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
     if (!response.ok || !data?.track) {
       throw new Error(data?.error || `ListenBrainz API HTTP ${response.status}`);
     }
@@ -452,7 +460,7 @@ const ListenBrainzNowPlayingCard = () => {
           <div className="order-first lg:order-last relative overflow-hidden rounded-2xl sm:rounded-[2.5rem] lg:rounded-[3rem] border-3 sm:border-6 border-[var(--outline-variant)] hover:border-[var(--primary)] bg-[var(--surface-variant)]/50 shadow-xl group/cover w-full max-w-[220px] sm:max-w-[280px] lg:max-w-none mx-auto aspect-square lg:aspect-auto min-h-[180px] sm:min-h-[260px] lg:min-h-[320px] max-h-[220px] sm:max-h-[320px] lg:max-h-[440px] flex items-center justify-center transition-colors duration-300">
             {track.image && !imageError ? (
               <>
-                <img src={track.image} alt={`${track.name} album cover`} crossOrigin="anonymous" onError={() => setImageError(true)} className="h-full w-full object-cover aspect-square lg:aspect-auto transition-transform duration-700 group-hover/cover:scale-105" />
+                <img src={track.image} alt={`${track.name} album cover`} onError={() => setImageError(true)} className="h-full w-full object-cover aspect-square lg:aspect-auto transition-transform duration-700 group-hover/cover:scale-105" />
                 <div className="hidden lg:flex absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent p-8 flex-col justify-end text-white">
                   <p className="text-xs font-bold uppercase tracking-[0.1em] text-white/70">{track.artist}</p>
                   <h4 className="mt-1 text-2xl font-display font-black text-white">{track.name}</h4>

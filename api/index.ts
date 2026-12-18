@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import { vxaddguestbook, vxlistguestbook, vxreactguestbook, validateGuestbookMessage } from './guestbook_db.js';
 import { vxgetblogreactions, vxgetallblogreactions, vxreactblogpost } from './blog_reactions_db.js';
 import { vxgetallmusicanalytics, vxupdatemusicanalytics } from './music_analytics_db.js';
+import { resolveListenBrainzNowPlaying } from '../functions/_listenbrainz.js';
 
 dotenv.config();
 
@@ -96,71 +97,10 @@ app.post('/api/guestbook/react', (req, res) => {
 app.get('/api/listenbrainz/now-playing', async (req, res) => {
   const username = process.env.LISTENBRAINZ_USERNAME || '';
   const token = process.env.LISTENBRAINZ_TOKEN || '';
-  if (!username || !token) {
-    return res.status(404).json({ error: 'ListenBrainz is not configured on the server.' });
-  }
 
   try {
-    const headers = { Authorization: `Token ${token}` };
-    const encodedUsername = encodeURIComponent(username);
-    const [playingResponse, listensResponse] = await Promise.all([
-      fetch(`https://api.listenbrainz.org/1/user/${encodedUsername}/playing-now`, { headers }),
-      fetch(`https://api.listenbrainz.org/1/user/${encodedUsername}/listens?count=2`, { headers }),
-    ]);
-    if (!playingResponse.ok || !listensResponse.ok) {
-      const failedResponse = !playingResponse.ok ? playingResponse : listensResponse;
-      return res.status(failedResponse.status).json({
-        error: 'ListenBrainz API error',
-        details: await failedResponse.text(),
-      });
-    }
-
-    const [playingData, listensData] = await Promise.all([
-      playingResponse.json(),
-      listensResponse.json(),
-    ]);
-    const playingListen = Array.isArray(playingData?.payload?.listens)
-      ? playingData.payload.listens[0]
-      : null;
-    const playingMetadata = playingListen?.track_metadata || null;
-    const listens = Array.isArray(listensData?.payload?.listens) ? listensData.payload.listens : [];
-    const latestListen = listens[0];
-    const metadata = playingMetadata || latestListen?.track_metadata;
-    if (!metadata) return res.status(404).json({ error: 'No recent tracks found.' });
-
-    const additionalInfo = metadata.additional_info || {};
-    const isNowPlaying = Boolean(playingMetadata);
-    const trackUrl = typeof additionalInfo.origin_url === 'string'
-      ? additionalInfo.origin_url
-      : `https://listenbrainz.org/user/${encodeURIComponent(username)}/`;
-    const releaseMbid = additionalInfo.release_mbid;
-    const image = typeof additionalInfo.coverart === 'string'
-      ? additionalInfo.coverart
-      : typeof additionalInfo.art === 'string'
-      ? additionalInfo.art
-      : releaseMbid
-      ? `https://coverartarchive.org/release/${encodeURIComponent(releaseMbid)}/front-250`
-      : undefined;
-    const duration = Number(additionalInfo.duration);
-    const latestListenTimestamp = latestListen?.listened_at
-      ? Number(latestListen.listened_at) * 1000
-      : null;
-
-    res.json({
-      track: {
-        artist: metadata.artist_name || 'Unknown Artist',
-        name: metadata.track_name || 'Unknown Track',
-        album: metadata.release_name || '',
-        url: trackUrl,
-        image,
-        isNowPlaying,
-        timestamp: isNowPlaying ? null : latestListenTimestamp,
-        durationMs: Number.isFinite(duration) && duration > 0 ? duration * 1000 : null,
-        fetchedAt: Date.now(),
-        prevScrobbleAt: isNowPlaying ? latestListenTimestamp : null,
-      },
-      username,
-    });
+    const result = await resolveListenBrainzNowPlaying(username, token);
+    res.status(result.status).json(result.body);
   } catch (err: any) {
     console.error('ListenBrainz proxy failed', err);
     res.status(500).json({ error: 'Unable to fetch ListenBrainz playback.' });
