@@ -25,7 +25,7 @@
     "sqlite"
   ],
   "scripts": {
-    "dev": "vite --port=6767 --host=0.0.0.0",
+    "dev": "vite --port=1337 --host=0.0.0.0",
     "dev:server": "tsx api/index.ts",
     "dev:all": "pnpm run dev:server & pnpm run dev",
     "generate:rss": "tsx scripts/generate-rss.ts",
