@@ -20,6 +20,166 @@ function getGlobalPfpUrl(): string {
   return '/photography/pfp/pfp.png';
 }
 
+const PUPPY_IMAGE_EXTS = new Set([
+  '.webp',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.avif',
+  '.svg',
+  '.bmp',
+  '.jfif',
+]);
+
+function formatPuppyName(filename: string): string {
+  const base = path.parse(filename).name;
+  const cleaned = base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || filename;
+}
+
+function collectPuppyFiles(dir: string, rootDir: string, out: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return out;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectPuppyFiles(fullPath, rootDir, out);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (PUPPY_IMAGE_EXTS.has(ext)) {
+        out.push(fullPath);
+      }
+    }
+  }
+  return out;
+}
+
+function encodePuppySegment(segment: string): string {
+  // Use encodeURI so Vite's static server (which uses decodeURI) resolves
+  // reserved sub-delims like `,` in filenames instead of returning 404 for `%2C`.
+  // Still encode `#` and `?` so browsers don't treat them as fragment/query.
+  return encodeURI(segment).replace(/#/g, '%23').replace(/\?/g, '%3F');
+}
+
+function puppiesGalleryPlugin() {
+  const virtualId = 'virtual:puppies-gallery';
+  const resolvedId = '\0' + virtualId;
+  const puppiesDir = path.resolve(__dirname, 'public/photography/puppies');
+  const photographyDir = path.resolve(__dirname, 'public/photography');
+
+  const metaCache = new Map<
+    string,
+    { key: string; width: number | null; height: number | null; orientation: 'portrait' | 'landscape' | 'square' }
+  >();
+  let sharpLoader: Promise<any | null> | null = null;
+
+  const getSharp = () => {
+    if (!sharpLoader) {
+      sharpLoader = import('sharp')
+        .then((mod) => mod.default || mod)
+        .catch(() => null);
+    }
+    return sharpLoader;
+  };
+
+  async function scanPuppies() {
+    const files = collectPuppyFiles(puppiesDir, puppiesDir);
+    const sharp = files.length > 0 ? await getSharp() : null;
+
+    const items = await Promise.all(
+      files.map(async (fullPath) => {
+        const stat = fs.statSync(fullPath);
+        const relPath = path.relative(puppiesDir, fullPath).split(path.sep).join('/');
+        const segments = relPath.split('/');
+        const filename = segments[segments.length - 1];
+        const folder = segments.length > 1 ? segments.slice(0, -1).join(' / ') : null;
+        const encodedUrl = `/photography/puppies/${segments.map(encodePuppySegment).join('/')}`;
+
+        const cacheKey = `${stat.mtimeMs}:${stat.size}`;
+        let dims = metaCache.get(fullPath);
+        if (!dims || dims.key !== cacheKey) {
+          let width: number | null = null;
+          let height: number | null = null;
+          let orientation: 'portrait' | 'landscape' | 'square' = 'square';
+          if (sharp) {
+            try {
+              const meta = await sharp(fullPath).metadata();
+              if (meta.width && meta.height) {
+                const isRotated = typeof meta.orientation === 'number' && meta.orientation >= 5 && meta.orientation <= 8;
+                width = isRotated ? meta.height : meta.width;
+                height = isRotated ? meta.width : meta.height;
+                const ratio = width / height;
+                orientation = ratio > 1.08 ? 'landscape' : ratio < 0.92 ? 'portrait' : 'square';
+              }
+            } catch {}
+          }
+          dims = { key: cacheKey, width, height, orientation };
+          metaCache.set(fullPath, dims);
+        }
+
+        return {
+          id: relPath,
+          url: encodedUrl,
+          filename,
+          name: formatPuppyName(filename),
+          folder,
+          width: dims.width,
+          height: dims.height,
+          orientation: dims.orientation,
+          mtimeMs: Math.round(stat.mtimeMs),
+          size: stat.size,
+        };
+      })
+    );
+
+    items.sort((a, b) => b.mtimeMs - a.mtimeMs || a.filename.localeCompare(b.filename));
+    return items;
+  }
+
+  return {
+    name: 'puppies-gallery-plugin',
+    resolveId(id: string) {
+      if (id === virtualId) return resolvedId;
+    },
+    async load(id: string) {
+      if (id === resolvedId) {
+        const items = await scanPuppies();
+        return `export default ${JSON.stringify(items)};`;
+      }
+    },
+    configureServer(server: any) {
+      const watchTarget = fs.existsSync(puppiesDir) ? puppiesDir : photographyDir;
+      server.watcher.add(watchTarget);
+
+      let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+      const isInsidePuppies = (filePath: string) => {
+        const normalized = path.resolve(filePath);
+        return normalized === puppiesDir || normalized.startsWith(puppiesDir + path.sep);
+      };
+
+      const scheduleReload = (filePath: string) => {
+        if (!isInsidePuppies(filePath)) return;
+        if (reloadTimer) clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          const mod = server.moduleGraph.getModuleById(resolvedId);
+          if (mod) {
+            server.moduleGraph.invalidateModule(mod);
+          }
+          server.ws.send({ type: 'full-reload' });
+        }, 120);
+      };
+
+      server.watcher.on('add', scheduleReload);
+      server.watcher.on('unlink', scheduleReload);
+      server.watcher.on('change', scheduleReload);
+      server.watcher.on('addDir', scheduleReload);
+      server.watcher.on('unlinkDir', scheduleReload);
+    },
+  };
+}
+
 function terminalCliPlugin(env: Record<string, string>) {
   return {
     name: 'terminal-cli-plugin',
@@ -158,7 +318,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   
   return {
-    plugins: [react(), tailwindcss(), terminalCliPlugin(env), imageProxyPlugin()],
+    plugins: [react(), tailwindcss(), puppiesGalleryPlugin(), terminalCliPlugin(env), imageProxyPlugin()],
     define: {
       '__GLOBAL_PFP__': JSON.stringify(getGlobalPfpUrl()),
       'import.meta.env.VITE_GLOBAL_PFP': JSON.stringify(getGlobalPfpUrl()),

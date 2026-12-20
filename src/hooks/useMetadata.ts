@@ -35,7 +35,9 @@ export const useMetadata = (page: string, blogPostId: string | null, isApr: bool
           ? `rxvirex | ${MUSIC_RELEASES.find((r) => r.id.toLowerCase() === musicReleaseId.toLowerCase())?.title || musicReleaseId}`
           : page === "home"
             ? "Stabbed.wtf | Portfolio"
-            : `Stabbed.wtf | ${name}`;
+            : page === "puppies"
+              ? "Stabbed.wtf | Puppies"
+              : `Stabbed.wtf | ${name}`;
     document.title = title;
 
     let desc =
@@ -79,6 +81,8 @@ export const useMetadata = (page: string, blogPostId: string | null, isApr: bool
         "info: my own biography: a quick summary about my philosophy and identity.";
     } else if (page === "lens") {
       desc = "lens: my photography collection, all done with a literal phone.";
+    } else if (page === "puppies") {
+      desc = "shhh... a secret gallery filled with puppy photos :3";
     } else if (page === "music") {
       desc =
         "music by virex (rxvirex) - producer, software dev, linux enthusiast. releases, beats, and sound design.";
@@ -118,6 +122,14 @@ export const useMetadata = (page: string, blogPostId: string | null, isApr: bool
     set_meta("twitter:title", og_title);
     set_meta("twitter:description", desc);
     set_meta("twitter:image", og_img);
+    if (page === "puppies") {
+      set_meta("robots", "noindex, nofollow");
+    } else {
+      const robotsEl = document.querySelector('meta[name="robots"]');
+      if (robotsEl && robotsEl.getAttribute("content") === "noindex, nofollow") {
+        robotsEl.remove();
+      }
+    }
     set_link("canonical", pageUrl);
 
     const old_ld = document.getElementById("json-ld-structured-data");

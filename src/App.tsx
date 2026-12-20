@@ -19,6 +19,7 @@ import { NowPage } from "./pages/NowPage";
 import { MusicPage } from "./pages/MusicPage";
 import NotFound from "./pages/NotFound";
 import { LensPage } from "./pages/LensPage";
+import { PuppiesPage } from "./pages/PuppiesPage";
 const BlogPage = lazy(() => import("./pages/BlogPage").then(m => ({ default: m.BlogPage })));
 
 // interactive dialogs/components: eagerly loaded for 0ms interaction response
@@ -121,7 +122,7 @@ export default function App() {
       return "info";
     }
 
-    const ALLOWED = ["home", "blog", "lens", "now", "info", "changelog", "music"];
+    const ALLOWED = ["home", "blog", "lens", "puppies", "now", "info", "changelog", "music"];
     return ALLOWED.includes(path) ? path : "404";
   };
 
@@ -249,7 +250,7 @@ export default function App() {
           setPage("info");
           setBlogPostId(null);
         } else {
-          const ALLOWED = ["home", "blog", "lens", "now", "info", "changelog", "music"];
+          const ALLOWED = ["home", "blog", "lens", "puppies", "now", "info", "changelog", "music"];
           setPage(ALLOWED.includes(path) ? path : "404");
           setBlogPostId(null);
         }
@@ -655,11 +656,12 @@ export default function App() {
             {page === "home" && <HomePage setPage={goto} settings={settings} onOpenGuestbook={handleOpenGuestbook} />}
             {page === "blog" && <BlogPage targetId={blogPostId} navigateTo={goto} onFeedReady={restoreBlogFeedScroll} />}
             {page === "lens" && <LensPage viewport={viewport} />}
+            {page === "puppies" && <PuppiesPage viewport={viewport} />}
             {page === "now" && <NowPage />}
             {page === "music" && <MusicPage setPage={goto} onListenViewChange={handleMusicListenViewChange} onListenCatalogHostChange={handleMusicCatalogHostChange} />}
             {page === "info" && <InfoPage setPage={goto} is_mobile={is_mobile} />}
             {page === "changelog" && <ChangelogPage />}
-            {![ "home", "blog", "lens", "now", "music", "info", "changelog" ].includes(page) && <NotFound go={goto} />}
+            {![ "home", "blog", "lens", "puppies", "now", "info", "changelog", "music" ].includes(page) && <NotFound go={goto} />}
           </motion.div>
         </AnimatePresence>
         <AnimatePresence>

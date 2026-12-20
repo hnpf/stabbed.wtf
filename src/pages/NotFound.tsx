@@ -72,7 +72,7 @@ const NotFound = ({ go }: { go?: (page: string) => void }) => {
             onClick={() => window.history.back()}
             className="w-full sm:w-80 py-6 md:py-10 rounded-[2.5rem] font-expressive font-black text-xl md:text-3xl bg-[var(--surface-variant)] text-[var(--on-surface-variant)] border-4 border-[var(--outline-variant)] flex items-center justify-center gap-4 transition-all hover:bg-[var(--primary-container)] hover:text-[var(--on-primary-container)] hover:border-[var(--primary)]/30 group shadow-xl"
           >
-            <ArrowLeft className="w-6 h-6 md:w-10 md:h-10 group-hover:-translate-x-3 transition-transform duration-500" />
+            <ArrowLeft className="w-8 h-8 md:w-16 md:h-16 pt-1 group-hover:-translate-x-3 transition-transform duration-500" />
             <span className="italic tracking-tighter">Return</span>
           </motion.button>
           <motion.button 
@@ -82,7 +82,7 @@ const NotFound = ({ go }: { go?: (page: string) => void }) => {
             className="w-full sm:w-80 py-6 md:py-10 rounded-[2.5rem] font-expressive font-black text-xl md:text-3xl bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center gap-4 group"
           >
             <span className="italic tracking-tighter">Go Home</span>
-            <Home className="w-8 h-8 ml-2 md:w-10 md:h-10 group-hover:scale-125 transition-transform duration-500" />
+            <Home className="w-8 h-8 ml-2 md:w-16 md:h-16 pt-1 group-hover:scale-125 transition-transform duration-500" />
           </motion.button>
         </motion.div>
       </div>
