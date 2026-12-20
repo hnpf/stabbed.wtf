@@ -147,25 +147,29 @@ export const M3ScrollBar = forwardRef<HTMLDivElement, M3ScrollBarProps>(
       setDragging(true);
       dragStartY.current  = e.clientY;
       dragStartST.current = targetRef.current?.scrollTop ?? 0;
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      try {
+        (hostRef.current ?? (e.currentTarget as HTMLElement)).setPointerCapture(e.pointerId);
+      } catch {}
     }, []);
 
     const onPointerMove = useCallback((e: React.PointerEvent) => {
       if (!dragging) return;
       const el = targetRef.current;
       if (!el) return;
-      const trackH   = (hostRef.current?.clientHeight ?? el.clientHeight) - PAD * 2;
-      const thumbH   = trackH * thumbRatio;
-      const usable   = trackH - thumbH;
-      const dy       = e.clientY - dragStartY.current;
+      const trackH    = (hostRef.current?.clientHeight ?? el.clientHeight) - PAD * 2;
+      const thumbH    = trackH * thumbRatio;
+      const usable    = trackH - thumbH;
       const maxScroll = el.scrollHeight - el.clientHeight;
+      if (usable <= 0 || maxScroll <= 0) return;
+      const dy        = e.clientY - dragStartY.current;
       const targetST  = dragStartST.current + (dy / usable) * maxScroll;
 
-      el.scrollTop = Math.max(0, Math.min(maxScroll, targetST));
+      el.scrollTo({ top: Math.max(0, Math.min(maxScroll, targetST)), behavior: "instant" });
+      sync();
 
       const past = targetST < 0 ? targetST : targetST > maxScroll ? targetST - maxScroll : 0;
       setOverdrag(rubberBand(past));
-    }, [dragging, thumbRatio]);
+    }, [dragging, thumbRatio, sync]);
 
     const onPointerUp = useCallback(() => {
       setDragging(false);
@@ -349,26 +353,31 @@ export function M3WindowScrollBar({ colorful = true, right = 4 }: M3WindowScroll
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setDragging(true);
     dragStartY.current  = e.clientY;
     dragStartST.current = window.scrollY;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      (hostRef.current ?? (e.currentTarget as HTMLElement)).setPointerCapture(e.pointerId);
+    } catch {}
   }, []);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     if (!dragging) return;
-    const trackH  = window.innerHeight - PAD * 2;
-    const thumbH  = trackH * thumbRatio;
-    const usable  = trackH - thumbH;
-    const dy      = e.clientY - dragStartY.current;
+    const trackH    = window.innerHeight - PAD * 2;
+    const thumbH    = trackH * thumbRatio;
+    const usable    = trackH - thumbH;
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    if (usable <= 0 || maxScroll <= 0) return;
+    const dy        = e.clientY - dragStartY.current;
     const targetST  = dragStartST.current + (dy / usable) * maxScroll;
 
-    window.scrollTo({ top: Math.max(0, Math.min(maxScroll, targetST)) });
+    window.scrollTo({ top: Math.max(0, Math.min(maxScroll, targetST)), behavior: "instant" });
+    sync();
 
     const past = targetST < 0 ? targetST : targetST > maxScroll ? targetST - maxScroll : 0;
     setOverdrag(rubberBand(past));
-  }, [dragging, thumbRatio]);
+  }, [dragging, thumbRatio, sync]);
 
   const onPointerUp = useCallback(() => {
     setDragging(false);
@@ -428,6 +437,7 @@ export function M3WindowScrollBar({ colorful = true, right = 4 }: M3WindowScroll
         alignItems: "stretch",
         zIndex: 9000,
         pointerEvents: "auto",
+        touchAction: "none",
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => { if (!dragging) setHovered(false); }}
